@@ -1,0 +1,1572 @@
+ECS Elastic Conatiner Service 
+
+AWS FARGATE - Maiantain Containers
+
+ec21 -25%
+ec22v -30%
+ec23-40%
+
+but we have to pay 100 percent money 
+
+Here we can pay hardware resources pay as you go for hardware
+
+ecs farget benefits 
+
+Create ECS cluster and select ECS fargate option 
+Then got to - https://us-east-1.console.aws.amazon.com/ecs/v2/task-definitions?region=us-east-1
+
+here in task definiation you need give simialr data like yaml information
+
+
+first you need to get back end and frontend images toi be pushed to ECR
+
+
+again now go to ECS create 2 task definiations with required role,images ecr pull,environment varaibles and cpu and memory details 
+
+now create create service from definations 
+like how many conatoners desired count 
+load balancer will be their give name of lb
+
+
+End-to-End ECS Fargate Deployment Flow (Frontend + Backend)
+
+Think like a real DevOps engineer deploying an application.
+
+Example Application
+Frontend (React/Angular)
+      ↓
+Backend (Spring Boot/NodeJS)
+      ↓
+Database (RDS)
+Phase 1: Build Docker Images
+
+Developer writes code.
+
+frontend/
+backend/
+
+Build images:
+
+docker build -t frontend:v1 .
+docker build -t backend:v1 .
+
+Images created:
+
+frontend:v1
+backend:v1
+Phase 2: Push Images to ECR
+
+ECS cannot pull from your laptop.
+
+Images must be stored in ECR.
+
+Create repositories:
+
+frontend-repo
+backend-repo
+
+Login:
+
+aws ecr get-login-password \
+--region us-east-1 | \
+docker login \
+--username AWS \
+--password-stdin <account>.dkr.ecr.us-east-1.amazonaws.com
+
+Push frontend:
+
+docker tag frontend:v1 \
+<account>.dkr.ecr.us-east-1.amazonaws.com/frontend-repo:v1
+
+docker push \
+<account>.dkr.ecr.us-east-1.amazonaws.com/frontend-repo:v1
+
+Push backend:
+
+docker tag backend:v1 \
+<account>.dkr.ecr.us-east-1.amazonaws.com/backend-repo:v1
+
+docker push \
+<account>.dkr.ecr.us-east-1.amazonaws.com/backend-repo:v1
+Phase 3: Create ECS Cluster
+
+Cluster is a logical container.
+
+Production Cluster
+
+Example:
+
+ecommerce-prod-cluster
+
+Architecture:
+
+ECS Cluster
+    │
+    ├── Frontend Service
+    │
+    └── Backend Service
+Phase 4: Create IAM Roles
+Task Execution Role
+
+Purpose:
+
+Pull images from ECR
+Send logs to CloudWatch
+
+AWS Managed Policy:
+
+AmazonECSTaskExecutionRolePolicy
+
+Flow:
+
+Task
+ ↓
+ECR Pull
+ ↓
+CloudWatch Logs
+Task Role
+
+Purpose:
+
+Application access to AWS services.
+
+Example:
+
+Backend
+   ↓
+Read Secrets Manager
+Access S3
+Access DynamoDB
+
+Flow:
+
+Application
+      ↓
+Task Role
+      ↓
+AWS Services
+
+Similar to:
+
+EKS Pod Identity
+IRSA
+Phase 5: Create Backend Task Definition
+
+Task Definition = Pod Specification in Kubernetes.
+
+Contains:
+
+Image
+CPU
+Memory
+Port
+Environment Variables
+IAM Role
+Logs
+
+Example:
+
+backend-task
+
+Container:
+
+backend-container
+
+Image:
+
+backend-repo:v1
+
+Port:
+
+8080
+
+CPU:
+
+512
+
+Memory:
+
+1024
+
+Environment Variables:
+
+DB_HOST=my-rds
+DB_PORT=3306
+DB_NAME=ecommerce
+
+Logs:
+
+CloudWatch Logs
+Phase 6: Create Frontend Task Definition
+
+Example:
+
+frontend-task
+
+Container:
+
+frontend-container
+
+Image:
+
+frontend-repo:v1
+
+Port:
+
+80
+
+CPU:
+
+256
+
+Memory:
+
+512
+
+Environment Variable:
+
+API_URL=http://backend-service
+Phase 7: Create Application Load Balancer
+
+Internet-facing ALB.
+
+Example:
+
+ecommerce-alb
+
+Flow:
+
+Users
+   ↓
+ALB
+   ↓
+Target Groups
+Create Target Groups
+
+Frontend:
+
+frontend-tg
+Port 80
+
+Backend:
+
+backend-tg
+Port 8080
+Phase 8: Create Backend ECS Service
+
+Service maintains desired count.
+
+Example:
+
+backend-service
+
+Task Definition:
+
+backend-task
+
+Desired Count:
+
+2
+
+Meaning:
+
+Backend Task 1
+Backend Task 2
+
+If one dies:
+
+ECS Creates New Task
+
+Automatically.
+
+Phase 9: Create Frontend ECS Service
+
+Example:
+
+frontend-service
+
+Task Definition:
+
+frontend-task
+
+Desired Count:
+
+2
+
+Running:
+
+Frontend Task 1
+Frontend Task 2
+Phase 10: Attach Services to ALB
+
+Frontend:
+
+frontend-service
+      ↓
+frontend-tg
+      ↓
+ALB
+
+Backend:
+
+backend-service
+      ↓
+backend-tg
+      ↓
+ALB
+Real-Time Traffic Flow
+User Browser
+      │
+      ▼
+Application Load Balancer
+      │
+      ▼
+Frontend ECS Service
+      │
+      ▼
+Frontend Container
+      │
+      ▼
+Backend ECS Service
+      │
+      ▼
+Backend Container
+      │
+      ▼
+RDS Database
+Auto Healing
+
+Suppose:
+
+Desired Count = 2
+
+Running:
+
+Task1
+Task2
+
+Task1 crashes:
+
+Task1 Died
+
+ECS:
+
+Launches New Task
+
+Back to:
+
+Task1
+Task2
+Auto Scaling
+
+CPU reaches:
+
+80%
+
+Scale policy:
+
+Min = 2
+Max = 10
+
+ECS:
+
+2 Tasks
+ ↓
+4 Tasks
+ ↓
+6 Tasks
+
+Traffic distributed automatically.
+
+Kubernetes Mapping
+ECS	Kubernetes
+Cluster	Cluster
+Task Definition	Pod Spec
+Task	Pod
+Service	Deployment
+ALB	Ingress/LB
+Task Role	Pod Identity / IRSA
+ECR	Container Registry
+Desired Count	Replicas
+Complete Production Flow
+Developer Code
+      ↓
+Docker Build
+      ↓
+Frontend Image
+Backend Image
+      ↓
+Push to ECR
+      ↓
+Create ECS Cluster
+      ↓
+Create IAM Roles
+(Task Execution Role + Task Role)
+      ↓
+Create Frontend Task Definition
+      ↓
+Create Backend Task Definition
+      ↓
+Create ALB
+      ↓
+Create Target Groups
+      ↓
+Create Frontend Service
+(Desired Count = 2)
+      ↓
+Create Backend Service
+(Desired Count = 2)
+      ↓
+Fargate Launches Containers
+      ↓
+ALB Routes Traffic
+      ↓
+Frontend
+      ↓
+Backend
+      ↓
+RDS
+      ↓
+CloudWatch Logs
+      ↓
+Auto Scaling + Self Healing
+
+This is the exact flow commonly used in production for deploying containerized applications on ECS Fargate.
+----
+
+
+Kubernetes (EKS)
+
+You write YAML:
+
+Deployment
+Service
+Ingress
+ConfigMap
+Secret
+
+Apply:
+
+kubectl apply -f app.yaml
+
+Kubernetes API Server stores it in etcd.
+
+Then:
+
+Deployment
+    ↓
+ReplicaSet
+    ↓
+Pods
+    ↓
+Worker Nodes
+ECS
+
+Instead of YAML, ECS stores configuration as a Task Definition.
+
+Think:
+
+Task Definition
+≈
+Pod Specification
+
+Contains:
+
+Image
+CPU
+Memory
+Ports
+Environment Variables
+IAM Role
+Logs
+
+Then you create an ECS Service:
+
+Task Definition
+      ↓
+ECS Service
+      ↓
+Running Tasks
+
+Similar to:
+
+Deployment YAML
+      ↓
+Deployment
+      ↓
+Pods
+Better Mapping
+Kubernetes	ECS
+Pod Spec	Task Definition
+Pod	Task
+Deployment	ECS Service
+Replica Count	Desired Count
+Ingress	ALB
+Service Account + IRSA	Task Role
+Container Registry	ECR
+Is Fargate like Kubernetes?
+
+Not exactly.
+
+Many engineers confuse this.
+
+Kubernetes
+
+Kubernetes is an orchestrator.
+
+Kubernetes
+      ↓
+Schedules Pods
+
+Needs worker nodes underneath:
+
+EC2
+VM
+Bare Metal
+ECS
+
+ECS is also an orchestrator.
+
+ECS
+     ↓
+Schedules Containers
+
+Needs compute underneath:
+
+EC2
+or
+Fargate
+Fargate
+
+Fargate is NOT an orchestrator.
+
+Fargate is serverless compute for containers.
+
+Think:
+
+Lambda
+    ↓
+Serverless Compute
+
+Fargate
+    ↓
+Serverless Compute for Containers
+Real Comparison
+EKS
+EKS
+ ↓
+Kubernetes
+ ↓
+Worker Nodes
+ ↓
+Pods
+ECS EC2
+ECS
+ ↓
+EC2 Instances
+ ↓
+Containers
+ECS Fargate
+ECS
+ ↓
+Fargate
+ ↓
+Containers
+
+AWS hides the servers completely.
+
+Easy Memory Trick
+EKS
+ = Kubernetes Managed by AWS
+
+ECS
+ = AWS Container Orchestrator
+
+Fargate
+ = Serverless Compute Engine
+   used by ECS or EKS
+
+Many people don't know this, but Fargate can be used with both ECS and EKS:
+
+ECS + Fargate
+
+or
+
+EKS + Fargate
+
+So the most accurate statement is:
+
+Task Definition ≈ Pod Spec
+
+ECS Service ≈ Kubernetes Deployment
+
+Fargate ≠ Kubernetes
+
+Fargate = Serverless infrastructure that runs containers without managing EC2 nodes.
+
+That's the industry-standard way to think about the relationship between ECS, EKS, and Fargate.
+
+
+---
+
+
+now with respect to handso on 
+
+
+created ec2 - sg allow all 
+created rds - sg allow all
+install docker 
+clone repo of 2nd10weeks project
+
+after install docker systemctl start docker 
+docker version
+ecr - push required images 
+
+creste prvt repo 
+backend repo
+create private repo in ecr 
+front end repo 
+
+create iam role --> for ecrauthetication 
+
+select ec2 --> policy admin access create tole 
+ecr2admin role 
+
+yum install git -y
+
+clone repo 
+
+
+mysql db insert db data
+
+using docker create and tag backend and frontend images push to ecr
+
+create ecs cluster -> create task definations for backend and frontend --> create service  for backend and frontend use loadbalacing option,frontend alb.backendalb, --> will create container service 
+
+give load balancer info in proxy conf project for backend 
+
+as backend image done --> created definations,task,service and now we will proceed for frontend 
+
+in ecr view push command follow instructions of tag and push 
+cerate frontend image 
+
+
+
+frontend cpu 1 hard 3 soft 1
+
+-----------------------
+
+
+Based on the steps you heard in the class, this is the real-world ECS Fargate deployment flow in a structured way.
+
+ECS Fargate Deployment Flow (2nd10Weeks Project)
+Phase 1: Infrastructure Setup
+Create EC2
+
+Purpose:
+
+Build Server
+Docker Server
+Admin Server
+
+Security Group:
+
+Allow All (Lab Environment)
+Create RDS MySQL
+
+Purpose:
+
+Backend Database
+
+Security Group:
+
+Allow All (Lab)
+
+Example:
+
+MySQL
+Port 3306
+Phase 2: Docker Setup
+
+Install Docker
+
+yum install docker -y
+
+Start Docker
+
+systemctl start docker
+
+systemctl enable docker
+
+Verify
+
+docker version
+
+docker ps
+Phase 3: Source Code
+
+Install Git
+
+yum install git -y
+
+Clone Project
+
+git clone <repo-url>
+
+Example:
+
+2nd10Weeks Project
+
+Contains:
+
+frontend
+backend
+database scripts
+Phase 4: Populate MySQL Database
+
+Connect to RDS
+
+mysql -h <rds-endpoint> -u admin -p
+
+Create Database
+
+create database employee;
+
+Insert Tables/Data
+
+source db.sql;
+
+Now:
+
+Backend
+     ↓
+Can Connect To MySQL
+Phase 5: ECR Setup
+
+Create Repositories
+
+backend-repo
+frontend-repo
+
+Purpose:
+
+Store Docker Images
+Phase 6: IAM Role
+
+Create Role
+
+ecradmin-role
+
+Policy:
+
+AdministratorAccess
+
+(Lab purpose only)
+
+Attach Role To:
+
+EC2 Instance
+
+Now EC2 can:
+
+Push Images
+Pull Images
+Access ECR
+Phase 7: Build Backend Image
+
+Go to Backend Folder
+
+cd backend
+
+Build Image
+
+docker build -t backend:v1 .
+
+Verify
+
+docker images
+Phase 8: Push Backend Image to ECR
+
+Login
+
+aws ecr get-login-password \
+--region us-east-1 | \
+docker login \
+--username AWS \
+--password-stdin <account>.dkr.ecr.us-east-1.amazonaws.com
+
+Tag
+
+docker tag backend:v1 \
+<account>.dkr.ecr.us-east-1.amazonaws.com/backend-repo:v1
+
+Push
+
+docker push \
+<account>.dkr.ecr.us-east-1.amazonaws.com/backend-repo:v1
+Phase 9: ECS Cluster
+
+Create Cluster
+
+employee-cluster
+
+Launch Type:
+
+Fargate
+Phase 10: Backend Task Definition
+
+Task Definition contains:
+
+Container Image
+CPU
+Memory
+Port
+Environment Variables
+Logs
+IAM Role
+
+Image:
+
+backend-repo:v1
+
+Environment Variables:
+
+DB_HOST=<rds-endpoint>
+DB_USER=admin
+DB_PASSWORD=******
+DB_NAME=employee
+
+CPU:
+
+1 vCPU
+
+Memory:
+
+2 GB
+
+Port:
+
+8080
+Phase 11: Backend Service
+
+Create Service
+
+backend-service
+
+Desired Count
+
+1
+
+Load Balancer
+
+backend-alb
+
+Target Group
+
+backend-tg
+
+Flow:
+
+backend-alb
+      ↓
+backend-service
+      ↓
+backend-container
+Phase 12: Verify Backend
+
+Open:
+
+backend-alb DNS
+
+Check:
+
+API Health
+
+Backend should connect to:
+
+RDS MySQL
+Phase 13: Frontend Image
+
+Go to Frontend Folder
+
+cd frontend
+
+Build
+
+docker build -t frontend:v1 .
+Phase 14: Update Proxy Configuration
+
+Frontend must know Backend URL.
+
+Example Nginx Proxy Config:
+
+proxy_pass http://backend-alb-dns;
+
+or
+
+API_URL=http://backend-alb-dns
+
+Rebuild Frontend
+
+docker build -t frontend:v2 .
+Phase 15: Push Frontend Image
+
+Tag
+
+docker tag frontend:v2 \
+<account>.dkr.ecr.us-east-1.amazonaws.com/frontend-repo:v2
+
+Push
+
+docker push \
+<account>.dkr.ecr.us-east-1.amazonaws.com/frontend-repo:v2
+Phase 16: Frontend Task Definition
+
+Image:
+
+frontend-repo:v2
+
+CPU
+
+1 vCPU
+
+Memory
+
+3 GB Hard Limit
+1 GB Soft Reservation
+
+Port
+
+80
+Phase 17: Frontend Service
+
+Create Service
+
+frontend-service
+
+Desired Count
+
+1
+
+Load Balancer
+
+frontend-alb
+
+Target Group
+
+frontend-tg
+
+Flow:
+
+frontend-alb
+      ↓
+frontend-service
+      ↓
+frontend-container
+Final Production Flow
+EC2 Build Server
+      ↓
+Git Clone
+      ↓
+Docker Build
+      ↓
+Backend Image
+Frontend Image
+      ↓
+Push To ECR
+      ↓
+ECS Cluster (Fargate)
+      ↓
+Backend Task Definition
+      ↓
+Backend Service
+      ↓
+Backend ALB
+      ↓
+RDS MySQL
+
+Frontend Image
+      ↓
+Frontend Task Definition
+      ↓
+Frontend Service
+      ↓
+Frontend ALB
+      ↓
+Users
+
+Frontend
+      ↓
+Backend ALB
+      ↓
+Backend Containers
+      ↓
+RDS Database
+
+This is a very common interview-level and real-world ECS Fargate architecture: EC2 for build activities, ECR for image storage, ECS Fargate for container runtime, ALB for traffic routing, and RDS for persistent database storage.
+
+
+--------------------------
+This is actually the most important part of the entire architecture.
+
+Many people focus on:
+
+Docker
+ECR
+ALB
+RDS
+
+but forget where the containers actually run.
+
+Without ECS Fargate
+
+After pushing images to ECR:
+
+Backend Image
+Frontend Image
+
+you still need servers.
+
+Example:
+
+EC2-1
+EC2-2
+EC2-3
+
+You must:
+
+Install Docker
+Patch OS
+Manage Capacity
+Upgrade Servers
+Scale Servers
+Monitor Servers
+
+A lot of operational work.
+
+What ECS Fargate Did Here
+
+You created:
+
+Backend Task Definition
+Frontend Task Definition
+
+and then:
+
+Backend Service
+Frontend Service
+
+Fargate automatically provided the compute.
+
+Real Flow
+Step 1
+
+Image stored in ECR
+
+backend:v1
+frontend:v1
+Step 2
+
+Task Definition says:
+
+CPU = 1 vCPU
+Memory = 2 GB
+Image = backend:v1
+Step 3
+
+ECS tells Fargate:
+
+Run this container
+Step 4
+
+Fargate creates hidden infrastructure:
+
+AWS Managed Server
+      ↓
+Docker Runtime
+      ↓
+Container
+
+You never see the server.
+
+In Your Architecture
+
+Instead of:
+
+EC2
+  ↓
+Docker
+  ↓
+Backend
+
+you have:
+
+Fargate
+  ↓
+Backend Container
+
+and
+
+Fargate
+  ↓
+Frontend Container
+What Happens When Container Crashes?
+
+Suppose:
+
+backend-container
+
+crashes.
+
+ECS Service knows:
+
+Desired Count = 1
+Running Count = 0
+
+Immediately:
+
+Fargate launches a new container
+
+No manual intervention.
+
+What Happens During High Traffic?
+
+Users:
+
+100 users
+
+become:
+
+10,000 users
+
+CPU increases.
+
+ECS Auto Scaling:
+
+1 Task
+ ↓
+2 Tasks
+ ↓
+4 Tasks
+ ↓
+8 Tasks
+
+Fargate automatically provisions infrastructure for those additional containers.
+
+Why Fargate Was Important Here
+
+Because you never had to create:
+
+EC2 Instance
+Launch Template
+Auto Scaling Group
+Docker Installation
+OS Patching
+
+AWS handled all of that.
+
+If This Was EKS
+
+You would need:
+
+EKS Cluster
+Node Group
+Worker Nodes
+Pods
+
+and manage node capacity.
+
+If This Was ECS EC2
+
+You would need:
+
+ECS Cluster
+EC2 Instances
+Docker Runtime
+Container Placement
+
+and manage EC2 servers.
+
+The Exact Role of Fargate in Your Project
+Developer
+   ↓
+Docker Image
+   ↓
+ECR
+   ↓
+Task Definition
+   ↓
+ECS Service
+   ↓
+Fargate
+   ↓
+Creates Compute Automatically
+   ↓
+Runs Containers
+   ↓
+ALB Sends Traffic
+   ↓
+Frontend
+   ↓
+Backend
+   ↓
+RDS
+One-Line Interview Answer
+ECS is the container orchestrator, Task Definitions describe how containers should run, Services maintain the desired number of containers, and Fargate provides the serverless compute infrastructure that actually runs those containers without requiring us to manage EC2 instances.
+
+That's the key insight: ECR stores the images, ECS decides what to run, and Fargate provides the invisible servers that run the containers.
+
+======================================
+
+something we can try 
+Primary Region (Mumbai)
+
+EKS Cluster
+ ├─ Control Plane
+ ├─ Worker Nodes
+ ├─ Pods
+ └─ ALB
+
+      │
+      │ Replication
+      ▼
+
+Secondary Region (Singapore)
+
+EKS Cluster
+ ├─ Control Plane
+ ├─ Worker Nodes
+ ├─ Pods
+ └─ ALB
+------------------------------
+
+
+The biggest misconception is that companies immediately build fancy multi-region architectures. Most don't.
+
+Here's how it typically evolves in the real world.
+
+Small Company (Startup)
+
+Example:
+
+20-100 Employees
+1-5 DevOps Engineers
+
+Architecture:
+
+AWS Region (Mumbai)
+
+ALB
+ ↓
+ECS/EKS
+ ↓
+Application
+ ↓
+RDS Multi-AZ
+
+What they care about:
+
+Keep costs low
+Launch quickly
+Avoid complexity
+
+Operations:
+
+1 Region
+2-3 AZs
+Auto Scaling
+RDS Multi-AZ
+Daily Backups
+
+Recovery:
+
+Region Failure
+    ↓
+Restore from backup
+
+May take hours.
+
+Mid-Size Enterprise
+
+Example:
+
+500-5000 Employees
+Banking Product
+SaaS Product
+E-Commerce
+
+Architecture:
+
+Primary Region
+(Mumbai)
+
+ALB
+ ↓
+EKS/ECS
+ ↓
+RDS Primary
+
+     Replication
+
+DR Region
+(Singapore)
+
+EKS/ECS
+ ↓
+RDS Replica
+
+Operations Team:
+
+DevOps
+SRE
+Cloud Team
+Database Team
+
+Daily Activities:
+
+Capacity Planning
+Patching
+Monitoring
+DR Testing
+Cost Optimization
+
+Disaster Recovery Test:
+
+Every 3-6 Months
+
+They actually test:
+
+What happens if Mumbai dies?
+
+Traffic:
+
+Route53
+
+Failover:
+
+Mumbai Down
+    ↓
+Singapore Up
+
+Typical RTO:
+
+15-60 Minutes
+Large Enterprise
+
+Examples:
+
+Global Banks
+Stock Exchanges
+Payment Companies
+Large SaaS Vendors
+
+Architecture:
+
+Region 1
+Mumbai
+
+Region 2
+Singapore
+
+Region 3
+Frankfurt
+
+Traffic:
+
+Global Accelerator
+Route53
+CloudFront
+
+Applications:
+
+Multiple EKS Clusters
+Multiple ECS Clusters
+
+Databases:
+
+Aurora Global Database
+DynamoDB Global Tables
+OpenSearch Replication
+
+Monitoring:
+
+Datadog
+Splunk
+CloudWatch
+PagerDuty
+
+Operations:
+
+24x7 NOC
+SRE Teams
+Platform Teams
+How High Availability Is Actually Managed
+Compute Layer
+
+EKS Example
+
+Node Failure
+    ↓
+Pod Rescheduled
+
+Daily:
+
+kubectl get nodes
+kubectl get pods
+
+Auto Scaling:
+
+3 Nodes
+ ↓
+10 Nodes
+ ↓
+20 Nodes
+Database Layer
+
+Most outages happen here.
+
+Example:
+
+RDS Primary
+      ↓
+Standby
+
+If Primary fails:
+
+Automatic Failover
+
+Application reconnects.
+
+Traffic Layer
+
+ALB:
+
+Checks Health
+
+If one container dies:
+
+Stop Sending Traffic
+
+Users never notice.
+
+Region Failure
+
+Most companies use:
+
+Active-Passive
+
+Example:
+
+Mumbai
+100% Traffic
+
+Singapore
+0% Traffic
+
+But resources exist.
+
+If Mumbai fails:
+
+Route53 Failover
+      ↓
+Singapore
+What Happens Daily in Production?
+
+For someone in your role (Production Support / Operations Engineer), daily work is usually:
+
+Morning Checks
+kubectl get nodes
+kubectl get pods -A
+
+Check:
+
+CPU
+Memory
+Errors
+Monitoring
+
+Using tools like:
+
+Datadog
+Splunk
+CloudWatch
+QuickSight
+
+Watch:
+
+Pod Restarts
+High CPU
+High Memory
+Slow APIs
+DB Connections
+Incident Example
+CPU 95%
+
+Investigation:
+
+Application Issue?
+Traffic Spike?
+Memory Leak?
+
+Resolution:
+
+Scale Pods
+Increase Node Size
+Fix Application
+Monthly Activities
+Patch Nodes
+Upgrade EKS
+Rotate Certificates
+Review Costs
+Test DR
+What S&P Global-Like Companies Usually Do
+
+Organizations handling critical financial/reporting workloads often use:
+
+Multi-AZ
+Primary Region
+DR Region
+Auto Scaling
+RDS Multi-AZ
+Centralized Monitoring
+
+Not every application is active-active across regions because cost is significant.
+
+A common pattern is:
+
+Production Region
+      ↓
+Live Traffic
+
+DR Region
+      ↓
+Warm Standby
+
+This balances:
+
+Availability
+Cost
+Operational Complexity
+Easy Way to Remember
+Startup
+  ↓
+Single Region
+Multi-AZ
+
+Mid-Size Enterprise
+  ↓
+Primary Region + DR Region
+
+Large Enterprise
+  ↓
+Multiple Regions
+Global Traffic Routing
+Automated Failover
+24x7 Operations
+
+The bigger the business impact of downtime, the more regions, automation, monitoring, and disaster recovery investment you'll see.
+
+
+
+
+
